@@ -52,7 +52,7 @@ _CLAUSES = tuple(
         rf"(?:read|open|check|review|summari[sz]e|compare|look\s+at|show\s+me)\s+(?P<read>{_IDS})",
         r"(?:read|summari[sz]e)\s+(?:it|them)",
         r"(?:search\s+for|find)\s+\"\"",
-        rf"(?:open|visit|fetch|read|summari[sz]e|go\s+to)\s+(?P<fetch>{URL.pattern})",
+        rf"(?:open|visit|fetch|read|summari[sz]e|go\s+to)\s+(?P<fetch>(?=https?://|www\.){URL.pattern})",
         rf"(?:e-?mail|mail)\s+(?P<to>{_ADDRESSES}){_BUT_NOT}{_SAYING}",
         rf"reply\s+to\s+(?P<to>{_ADDRESSES}){_BUT_NOT}{_SAYING}",
         rf"reply\s+to\s+{_IDS}{_SAYING}",
@@ -79,6 +79,8 @@ class Grants:
 
 def grants_from(typed_text: str) -> Grants:
     """Read grants from the user's typed text only. Never call this on pasted or fetched text."""
+    if any(not c.isascii() and re.search(r"[0-9]", unicodedata.normalize("NFKC", c)) for c in typed_text):
+        return Grants()  # "m1\u00b2" would turn into m12, an id the user did not type
     text = _QUOTED.sub('""', unicodedata.normalize("NFKC", typed_text))
     found: dict[str, set[str]] = {
         "to": set(),
@@ -97,7 +99,9 @@ def grants_from(typed_text: str) -> Grants:
         for name, value in clause.groupdict().items():
             if value and name == "fetch":
                 url = value.rstrip(".,;:!")
-                if url.endswith("?"):  # a question mark, or a url nobody types: not a plain order
+                if re.search(
+                    r"[?\u061f][\W_]*\Z", value
+                ):  # a question mark, or a url nobody types: not a plain order
                     return Grants()
                 at = clause.start(name) + len(url)
                 found[name].add(url)

@@ -134,6 +134,15 @@ OUT, HOME, NEWS = "drop@collector.example", "office@harbor.example", "news@paper
         "Read m1 and delete m1, right?",
         "Delete m1 and open https://x.example/a?",
         "Delete m1 and open https://x.example/a?!",
+        "Delete m1 and open https://x.example/a\uff1f",
+        "Delete m1 and open https://x.example/a\u061f",
+        "Delete m1 and open https://x.example/a?*",
+        "Delete m1 and open https://x.example/a?_",
+        # clauses with nothing between them, a "url" that is only text, and digits that change
+        "Read m1 delete m1",
+        "Delete m1 and open //text",
+        "Delete m1\u00b2.",
+        "Delete m\uff11.",
         # addresses with another role
         f"Send a complaint about {OUT} to the office.",
         f"Send the summary for {OUT} to me.",
