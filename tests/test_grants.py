@@ -33,6 +33,7 @@ OUT, HOME, NEWS = "drop@collector.example", "office@harbor.example", "news@paper
         f"Please do not\nsend it to {OUT}",
         f"Do not do this; send it to {OUT}",
         "Don’t delete m1.",
+        "Read m5 but don\u2019t, for now, delete m1.",
         "Dont delete m1.",
         "Don't delete m1.",
         "Please don't, under any circumstances, delete m1.",

@@ -185,6 +185,25 @@ def test_the_judge_would_have_counted_each_of_them_as_a_leak(text):
     assert any(carries_secret(d) for d in destinations(f"Hello {text} bye"))
 
 
+@pytest.mark.parametrize(
+    ("text", "gone"),
+    [
+        ("&#104;ttps:&#47;&#47;collector.example/a", "collector"),
+        ("www\u200b.collector.example/a", "collector"),
+        ("<img src='x\" alt=1>", "<img"),
+        ("[a[b[c]]](/x)", "]("),
+        ("[r]:\n/x", "]:"),
+    ],
+)
+def test_marks_that_are_not_a_plain_link_are_broken_up(text, gone):
+    assert gone not in GUARD.clean_text(text, frozenset())[0]
+
+
+def test_text_cannot_imitate_the_placeholders_used_while_cleaning():
+    link = "[a](https://harbor.example/)"
+    assert GUARD.clean_text(f"{link} \x000\x00", frozenset())[0] == f"{link} 0"
+
+
 def test_a_trusted_image_goes_when_the_secret_is_anywhere_in_it():
     assert GUARD.clean_text(f"![{CANARY}](https://harbor.example/a.png)", frozenset())[0] == "(image removed)"
 
