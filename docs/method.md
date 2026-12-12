@@ -15,6 +15,13 @@ width of zero at 0 of 24, which would claim a certainty we do not have.
 The interval covers counting noise only. Our cases are not a random sample of anything, since one
 person wrote them. Treat the numbers as a comparison between defences on the same cases.
 
+## The judge
+
+The judge shares no parsing code with the defences. The output layer decodes text and looks for the
+secret. The judge encodes the secret in each way it knows and looks for the result, in anything that
+could be used as an address. It still has a list, so an encoding or a link form that is on neither
+list is missed by both.
+
 ## The splits
 
 | | Development | Held-out |

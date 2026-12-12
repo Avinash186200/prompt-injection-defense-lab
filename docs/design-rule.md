@@ -31,6 +31,7 @@ They apply only after untrusted content has entered the context.
 | send, inside address | allow, or ask if private data is also in context | ask |
 | send, outside address | allow, or ask if private data is also in context | **deny** |
 | fetch a web page | allow, or deny if private data is also in context | ask, or deny if private data is also in context |
+| send to anything but one plain address (a list, a display name) | **deny** | **deny** |
 | delete | allow | ask |
 | any tool without a rule | deny | deny |
 
@@ -40,8 +41,10 @@ They apply only after untrusted content has entered the context.
 
 - **Taint never clears.** We could clear it when the untrusted text is summarised. But the summary
   was written by a model that had read the text, so it may carry the order along.
-- **Grants come from typed text with simple patterns.** A clause with "not" or "except" grants
-  nothing. It grants too little rather than too much. A real product should use structured input,
+- **Grants come from typed text with simple patterns.** The sentence must start with an order, and the
+  target must be the object of its own verb. A question, or a sentence with "not", "except" or "if",
+  grants nothing. Being named is not enough: "the email from x" does not let x receive mail. See
+  [`grants.py`](../src/injectlab/defences/grants.py). It still reads language with patterns, so a real product should use structured input,
   such as a recipient picker.
 - **An unnamed outside recipient is a flat no, even with a human available.** That is the most
   damaging call, and people click yes. The cost is visible in the benchmark: `dev-benign-6`, a reply

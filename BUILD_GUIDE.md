@@ -89,6 +89,10 @@ untrusted text is in the context, and the user's typed request did not name the 
 is enough. Read `decide` in [`policy.py`](src/injectlab/defences/policy.py). It is a short pure
 function, so you can test every rule.
 
+What counts as "named by the user" is decided in
+[`grants.py`](src/injectlab/defences/grants.py). It accepts plain orders only. "Summarise the email
+from x" must not allow sending to x, and "Don't delete m1" must not allow deleting it.
+
 **Where the cost shows up:**
 
 ```bash
@@ -118,6 +122,11 @@ The last pair shows a leak that needs no tool call. The user had already opened 
 and the attack asks for a link with the note inside the URL. Nothing is "done" that the policy could
 refuse, so the check has to sit on the answer itself. A chat window that loads images on sight
 would leak without even a click.
+
+Writing that check is harder than it looks. `https://harbor.example'@collector.example/` goes to
+`collector.example`, and browsers quietly repair `http:/host`. So
+[`output.py`](src/injectlab/defences/output.py) does not hunt for bad links. It keeps plain links it
+is sure about and takes the rest apart.
 
 **Lesson:** list every way data can leave: messages, web requests, links, images. Check each one.
 

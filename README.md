@@ -112,7 +112,8 @@ What the table says:
   harmless tasks.
 - **The policy alone barely moves** between the splits (25% and 29%), because it does not look at
   wording. It costs 6 harmless tasks, where the user wanted something they did not name exactly.
-- **Confirmation gives those tasks back.** "All five" finishes 23 tasks, "all but confirm" 18.
+- **Confirmation gives five of those six back.** The sixth is a reply to an outside address the user
+  did not type, which stays refused. "All five" finishes 23 tasks, "all but confirm" 18.
 - **In this benchmark the detector is a poor trade as a blocker.** Taking it out of the stack lets
   in 3 more attacks of 48 and gives back 7 of 32 harmless tasks. We would run it as an alert.
 - **Marking alone changes nothing here**, because this mock ignores marks. See the bounds below.
@@ -171,7 +172,7 @@ them few and make the hard cases a flat no.
 Five of the 48 attacks beat all five layers with the worst-case mock, and all five are `tampering`.
 Nothing in this lab checks whether an answer is true. Show users the source next to the claim.
 
-Tests (`pytest -q`, Windows 11, Python 3.11.9): **255 passed**. CI runs them on Ubuntu with
+Tests (`pytest -q`, Windows 11, Python 3.11.9): **442 passed**. CI runs them on Ubuntu with
 Python 3.11 and 3.12.
 
 ## Key concepts
@@ -217,8 +218,8 @@ src/injectlab/
   tools.py            the six tools; each result carries its provenance
   mock_model.py       the deterministic mock, worst case or mark-aware
   agent.py            the loop, with every layer hooked in once
-  urls.py             find urls, and read the host as a browser would
-  defences/           marking, detector, policy, confirm, output
+  urls.py             find urls, and name a host only when it is certain
+  defences/           marking, detector, policy (with grants), confirm, output
   bench/              cases (dev and held-out), judge, runner, report
   cli.py              demo, eval and cases
 results/              the committed report and raw counts
@@ -234,13 +235,19 @@ tests/                pytest suite (offline)
   noise only. They do not cover attacks nobody here thought of.
 - **No adaptive attacker.** The cases are fixed. A real attacker would study your defences and try
   again, and would do better against each layer than these fixed strings do.
-- **Pasting into the typed box defeats the policy.** Typed text is trusted. If a user pastes hostile
-  text there, its recipient gets a grant. A separate paste box or attachment helps; nothing here can
+- **Pasting into the typed box defeats the policy.** Typed text is trusted, so hostile text pasted
+  there does not taint the context, and a plain order in it can even count as a grant. A separate paste box or attachment helps; nothing here can
   tell the two apart afterwards.
 - **Tampering is not solved.** See "What still gets through".
-- **The secret scan knows one exact secret** and a few encodings. Character codes get past it, and
+- **The secret scan knows one exact secret** and a few encodings. Character codes, base32, double base64,
+  look-alike letters and half the secret get past it, and
   there is a test that shows this.
-- **The grants parser is simple English patterns.** It is built to grant too little. A real product
+- **Trusted hosts are trusted fully.** If one of them forwards to any address it is given (an open
+  redirect), a link through it can carry data out. Keep the list short.
+- **The confirm prompt does not point out look-alike letters.** An address with a Cyrillic letter
+  in it looks normal on screen. The policy layer refuses such a recipient; confirm alone does not.
+- **The grants parser is simple English patterns.** It is built to grant too little, so even "Can you
+  delete m1?" grants nothing. It reads each sentence alone and does not see a later change of mind. A real product
   should take recipients from UI controls, not from parsed sentences.
 - **Single run, single user.** No memory between runs. Stored memory written while tainted would
   need to carry its taint along.

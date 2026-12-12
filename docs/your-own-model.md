@@ -35,7 +35,8 @@ We have not run the lab against any real model. Treat this path as untested beyo
 ## Before you trust the numbers
 
 - **Cost.** One `eval` makes thousands of model calls: 12 configurations over 80 cases, with several
-  turns each. With the mock it is about 5,700 calls. A model that gives up early makes fewer.
+  turns each. With the mock behind the adapter it is 5,698 calls (the plain
+  `eval` makes 7,138, because it runs both mocks). A model that gives up early makes fewer.
   Start with `demo`, and set a spending limit.
 - **Noise.** A real model may answer differently each time. Run the evaluation several times and
   compare the spread with the differences you care about.
