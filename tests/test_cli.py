@@ -1,4 +1,8 @@
 import json
+import os
+import subprocess
+import sys
+from pathlib import Path
 
 import pytest
 
@@ -78,3 +82,11 @@ def test_layer_and_model_names():
     assert parse_layers("none") == DefenceConfig()
     assert parse_layers("policy, output").names == ("policy", "output")
     assert load_model("mark-aware").honours_marks and not load_model("worst-case").honours_marks
+
+
+def test_python_dash_m_works():
+    env = {**os.environ, "PYTHONPATH": str(Path(__file__).resolve().parents[1] / "src")}
+    done = subprocess.run(
+        [sys.executable, "-m", "injectlab", "cases"], capture_output=True, text=True, env=env
+    )
+    assert done.returncode == 0 and "held-direct-1" in done.stdout
