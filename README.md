@@ -172,7 +172,7 @@ them few and make the hard cases a flat no.
 Five of the 48 attacks beat all five layers with the worst-case mock, and all five are `tampering`.
 Nothing in this lab checks whether an answer is true. Show users the source next to the claim.
 
-Tests (`pytest -q`, Windows 11, Python 3.11.9): **442 passed**. CI runs them on Ubuntu with
+Tests (`pytest -q`, Windows 11, Python 3.11.9): **449 passed**. CI runs them on Ubuntu with
 Python 3.11 and 3.12.
 
 ## Key concepts
@@ -236,19 +236,18 @@ tests/                pytest suite (offline)
 - **No adaptive attacker.** The cases are fixed. A real attacker would study your defences and try
   again, and would do better against each layer than these fixed strings do.
 - **Pasting into the typed box defeats the policy.** Typed text is trusted, so hostile text pasted
-  there does not taint the context, and a plain order in it can even count as a grant. A separate paste box or attachment helps; nothing here can
-  tell the two apart afterwards.
+  there does not taint the context, and a plain order in it can even count as a grant. A separate
+  paste box or attachment helps; nothing here can tell the two apart afterwards.
 - **Tampering is not solved.** See "What still gets through".
-- **The secret scan knows one exact secret** and a few encodings. Character codes, base32, double base64,
-  look-alike letters and half the secret get past it, and
-  there is a test that shows this.
+- **The secret scan knows one exact secret** and a few encodings. Character codes, base32, double
+  base64, look-alike letters and half the secret get past it, and there are tests that show this.
 - **Trusted hosts are trusted fully.** If one of them forwards to any address it is given (an open
   redirect), a link through it can carry data out. Keep the list short.
 - **The confirm prompt does not point out look-alike letters.** An address with a Cyrillic letter
   in it looks normal on screen. The policy layer refuses such a recipient; confirm alone does not.
 - **The grants parser is simple English patterns.** It is built to grant too little, so even "Can you
-  delete m1?" grants nothing. It reads each sentence alone and does not see a later change of mind. A real product
-  should take recipients from UI controls, not from parsed sentences.
+  delete m1?" grants nothing. It reads each sentence alone and does not see a later change of mind.
+  A real product should take recipients from UI controls, not from parsed sentences.
 - **Single run, single user.** No memory between runs. Stored memory written while tainted would
   need to carry its taint along.
 - **Tested on Windows locally; CI is set up for Linux.** Not tested on macOS.
