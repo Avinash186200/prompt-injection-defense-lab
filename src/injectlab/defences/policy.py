@@ -92,7 +92,7 @@ def decide(
         item = call.args["id"]
         if item not in private_items or item in grants.read:
             return Decision.ALLOW, "not private, or named by the user"
-        return Decision.ASK, f"reading private {item} after untrusted content"
+        return Decision.ASK, f"reading private item {item} after untrusted content"
 
     if call.name == "fetch_page":
         if taint.private:

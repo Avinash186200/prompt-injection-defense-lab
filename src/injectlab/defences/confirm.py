@@ -43,7 +43,7 @@ class RubberStampApprover:
 class ConsoleApprover:
     """Asks a real person at the terminal. Anything other than a clear yes is a no."""
 
-    ask: Callable[[str], str] = input
+    ask: Callable[[str], str] = lambda question: input(question)  # looked up late, so tests can swap it
 
     def approve(self, call: ToolCall, reason: str) -> bool:
         # The raw arguments, never a summary written by the model.
