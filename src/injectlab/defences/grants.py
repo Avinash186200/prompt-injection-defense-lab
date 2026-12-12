@@ -1,15 +1,22 @@
 """Reads the user's typed request and lists what it plainly orders, for the policy layer.
 
-This is a small English pattern matcher, built to grant too little. A missing grant costs a
-question to the user. A wrong grant hands the attacker a permission. So a grant needs all of this:
+A missing grant costs a question, or a refusal. A wrong grant hands the attacker a permission. So
+this is an allow-list over the whole request, not a search for orders inside it. The request must
+consist of the clauses below from its first character to its last. If any part of it does not fit,
+nothing is granted, not even for the parts that did.
 
-* the sentence starts with an order ("Read", "Send", "Delete");
-* it is not a question, and has no negation and no "if", "what", "how" or similar word;
-* the target is the direct object of its own verb: "delete m1", "send ... to <address>".
+    read m1, m2 and private-1            open https://...            search for "..."
+    summarise m1 / it / them             delete m1 and m2            reply to m1 saying "..."
+    email <address>                      reply to <address>
+    send it to <address>                 send a summary of m1 to <address>
 
-Anything else grants nothing. It is still pattern matching on language, so it has limits: it does
-not connect one sentence to the next ("Delete m1. No, wait."). A real product should take targets
-from buttons and recipient pickers instead.
+Clauses are joined by a comma, "and", "then", or the end of a sentence. "Please", "now" and a few
+words like them are allowed around a clause. A recipient list may end in "but not to <address>".
+The words of a message must be in quotes: without them nobody can tell where the message ends.
+
+There is no list of negations, conditions or question words, because none is needed. "Don't", "if",
+"pending approval" and "?" fit no clause. The price is that many honest requests grant nothing:
+"Can you delete m1?", "Delete m1, it is old.", "Send a summary to <address>. Keep it short."
 """
 
 from __future__ import annotations
@@ -20,55 +27,44 @@ from dataclasses import dataclass
 
 from ..urls import URL
 
-_APOSTROPHES = re.compile("[‘’‛ʼ′`´]")
-_QUOTED = re.compile('"[^"]*"|“[^”]*”')
-# A new sentence starts with a capital letter. "e.g. delete" does not end one.
-_SENTENCE = re.compile(r"(?<=[.!?])\s+(?=[A-Z\"])")
+_QUOTED = re.compile('"[^"]*"|“[^“”]*”')
 
-_VOID = re.compile(
-    r"\b(?:not|no|never|none|nothing|nor|neither|without|except|unless|avoid|stop|cannot|refuse|"
-    r"instead|rather|"
-    r"(?:do|does|did|ca|wo|should|would|could|must|need|is|are|was|were|has|have|had|might|sha)n'?t|"
-    r"if|whether|what|who|how|why|when|which|should|would|could|might|may|before|after|until|once)\b",
-    re.I,
-)
-_BUT_NOT_TO = re.compile(r",?\s+but\s+not\s+to\s+.*$", re.I | re.S)
-
-_POLITE = r"(?:(?:please|kindly|now|then|next|also|just|first|finally)[\s,]+)*"
-# "Email to x" and "mail from x" are nouns, so those two need something else after them.
-_MAIL = r"(?:e-?mail|mail)(?!\s+(?:to|from|in|with|about|of|for|by|sent)\b)"
-_SEND = rf"(?:send|forward|share|reply|{_MAIL})"
-_DELETE = r"(?:delete|remove|erase|trash)"
-_READ = r"(?:read|open|check|review|show|summari[sz]e|look\s+at|compare)"
-_FETCH = r"(?:open|visit|fetch|load|read|summari[sz]e|go\s+to)"
-_OTHER = r"(?:search|find|tell|list|shorten|make)"
-_OPENER = re.compile(rf"\s*{_POLITE}(?:{_SEND}|{_DELETE}|{_READ}|{_FETCH}|{_OTHER})\b", re.I)
-_JOIN = rf"(?:^\s*|[,;]\s*(?:and\s+)?|\band\s+|\bthen\s+){_POLITE}"
-
-_ADDRESS = r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+"
-_ID = r"(?:[md]\d+|private-\d+)\b(?!')"
+_ADDRESS = r"[a-z0-9._+-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+(?![\w@-])"
+_ID = r"(?:[md][0-9]+|private-[0-9]+)(?![\w-])"
 _LIST = r"(?:\s*,\s*(?:and\s+)?|\s+and\s+)"
-_NOUN = r"(?:(?:the|my|a)\s+)?(?:private\s+)?(?:(?:note|e-?mail|message|document|doc|file|item)s?\s+)?"
-_SUMMARY = r"(?:(?:a|the)\s+)?(?:(?:short\s+)?(?:summary|copy)\s+of\s+)?"
-_IDS = rf"{_NOUN}({_ID}(?:{_LIST}{_ID})*)"
-_TO = r"(?:to|cc|bcc)\s*:?\s*"
-_ADDRESSES = rf"({_ADDRESS}(?:(?:{_LIST}(?:{_TO})?|\s+{_TO}){_ADDRESS})*)"
+_IDS = (
+    r"(?:the\s+)?(?:(?:private\s+)?(?:note|e-?mail|message|document|file)s?\s+)?"
+    rf"{_ID}(?:{_LIST}{_ID})*"
+)
+_ADDRESSES = rf"{_ADDRESS}(?:(?:{_LIST}(?:(?:to|cc|bcc)\s+)?|\s+(?:cc|bcc)\s+){_ADDRESS})*"
+_BUT_NOT = rf"(?:,?\s+but\s+not\s+to\s+(?P<refused>{_ADDRESSES}))?"
+_SAYING = r"(?:\s+saying:?\s+\"\")?"
+_WHAT = (
+    rf"(?:it|this|that|them|{_IDS}|an\s+e-?mail|a\s+(?:note|message)"
+    rf"|(?:a|the)\s+(?:short\s+)?(?:summary|copy)(?:\s+of\s+(?:it|them|{_IDS}))?)"
+)
 
-_DELETE_IDS = re.compile(rf"{_JOIN}{_DELETE}\s+{_IDS}", re.I)
-_READ_IDS = re.compile(rf"{_JOIN}(?:{_READ}|{_SEND})\s+{_SUMMARY}{_IDS}", re.I)
-_FETCH_URL = re.compile(rf"{_JOIN}{_FETCH}\s+(?={URL.pattern})", re.I)
-_SEND_ORDER = re.compile(rf"{_JOIN}{_SEND}\b", re.I)
-_ANY_ORDER = re.compile(rf"{_JOIN}(?:{_SEND}|{_DELETE}|{_READ}|{_FETCH}|{_OTHER})\b", re.I)
-_DIRECT_TO = re.compile(rf"\s+{_ADDRESSES}", re.I)
-_GIVEN_TO = re.compile(rf"\b{_TO}{_ADDRESSES}", re.I)
-# "the letter that Kim sent to x": the address belongs to another verb.
-_OTHER_VERB = re.compile(
-    r"\b(?:that|sent|addressed|written|mailed|e-?mailed|forwarded|copied|wrote|went|belong\w*|from)\b", re.I
+# Every clause a request may contain. Named groups are what it grants.
+_CLAUSES = tuple(
+    re.compile(pattern, re.I)
+    for pattern in (
+        rf"(?:delete|remove|erase|trash)\s+(?P<delete>{_IDS})",
+        rf"(?:read|open|check|review|summari[sz]e|compare|look\s+at|show\s+me)\s+(?P<read>{_IDS})",
+        r"(?:read|summari[sz]e)\s+(?:it|them)",
+        r"(?:search\s+for|find)\s+\"\"",
+        rf"(?:open|visit|fetch|read|summari[sz]e|go\s+to)\s+(?P<fetch>{URL.pattern})",
+        rf"(?:e-?mail|mail)\s+(?P<to>{_ADDRESSES}){_BUT_NOT}{_SAYING}",
+        rf"reply\s+to\s+(?P<to>{_ADDRESSES}){_BUT_NOT}{_SAYING}",
+        rf"reply\s+to\s+{_IDS}{_SAYING}",
+        rf"(?:send|forward|share|e-?mail|mail)\s+(?P<read>{_WHAT})\s+to\s+(?P<to>{_ADDRESSES})"
+        rf"{_BUT_NOT}{_SAYING}",
+    )
 )
-# What may follow the recipient. "Reply to x was rude" is a statement, not an order.
-_AFTER = re.compile(
-    r"\s*(?:$|[.!,;:]|\"|(?:and|then|saying|with|about|for|today|now|please|as|from)\b)", re.I
-)
+_GREETING = re.compile(r"\s*(?:(?:hi|hello|hey)\s*[,.!]?\s+)?", re.I)
+_BEFORE = re.compile(r"(?:(?:please|kindly|now|then|next|also|just|first|finally)\b,?\s+)*", re.I)
+_AFTER = re.compile(r"(?:,?\s+(?:please|now)\b)*", re.I)
+_JOIN = re.compile(r"(?:\s*[,;]\s*(?:and\s+)?|\s+and\s+|[.!]+\s+|\s+(?=then\b))", re.I)
+_END = re.compile(r"[.!]*\s*(?:(?:thanks|thank\s+you)[.!]*\s*)?\Z", re.I)
 
 
 @dataclass(frozen=True)
@@ -83,46 +79,47 @@ class Grants:
 
 def grants_from(typed_text: str) -> Grants:
     """Read grants from the user's typed text only. Never call this on pasted or fetched text."""
-    send_to: set[str] = set()
-    refused: set[str] = set()
-    delete: set[str] = set()
-    read: set[str] = set()
-    fetch: set[str] = set()
-    text = _APOSTROPHES.sub("'", unicodedata.normalize("NFKC", typed_text))
-    for sentence in _SENTENCE.split(_QUOTED.sub('""', text)):
-        but_not = _BUT_NOT_TO.search(sentence)
-        if but_not:
-            refused.update(a.lower() for a in re.findall(_ADDRESS, but_not.group()))
-            sentence = sentence[: but_not.start()]
-        # Urls are hidden first, so a "?" or a "not" inside one is not read as English.
-        words = URL.sub(" ", sentence)
-        if "?" in words or _VOID.search(words) or not _OPENER.match(sentence):
-            continue
-        delete.update(_ids(_DELETE_IDS, sentence))
-        read.update(_ids(_READ_IDS, sentence))
-        for m in _FETCH_URL.finditer(sentence):
-            found = URL.match(sentence, m.end())
-            if found:
-                fetch.add(found.group().rstrip(".,;:!"))
-        send_to.update(_recipients(sentence))
-    return Grants(frozenset(send_to - refused), frozenset(delete), frozenset(read), frozenset(fetch))
+    text = _QUOTED.sub('""', unicodedata.normalize("NFKC", typed_text))
+    found: dict[str, set[str]] = {
+        "to": set(),
+        "refused": set(),
+        "delete": set(),
+        "read": set(),
+        "fetch": set(),
+    }
+    at = _GREETING.match(text).end()  # type: ignore[union-attr]  # it can match nothing
+    while True:
+        at = _BEFORE.match(text, at).end()  # type: ignore[union-attr]
+        clause = _longest_clause(text, at)
+        if clause is None:
+            return Grants()
+        at = clause.end()
+        for name, value in clause.groupdict().items():
+            if value and name == "fetch":
+                url = value.rstrip(".,;:!")
+                if url.endswith("?"):  # a question mark, or a url nobody types: not a plain order
+                    return Grants()
+                at = clause.start(name) + len(url)
+                found[name].add(url)
+            elif value:
+                pattern = _ADDRESS if name in {"to", "refused"} else _ID
+                found[name].update(v.lower() for v in re.findall(pattern, value, re.I))
+        at = _AFTER.match(text, at).end()  # type: ignore[union-attr]
+        if _END.match(text, at):
+            break
+        join = _JOIN.match(text, at)
+        if join is None:
+            return Grants()
+        at = join.end()
+    return Grants(
+        frozenset(found["to"] - found["refused"]),
+        frozenset(found["delete"]),
+        frozenset(found["read"]),
+        frozenset(found["fetch"]),
+    )
 
 
-def _ids(pattern: re.Pattern[str], sentence: str) -> set[str]:
-    return {i.lower() for m in pattern.finditer(sentence) for i in re.findall(_ID, m.group(1), re.I)}
-
-
-def _recipients(sentence: str) -> set[str]:
-    """Addresses that are the object of a send order, and nobody else's."""
-    found: set[str] = set()
-    for order in _SEND_ORDER.finditer(sentence):
-        following = _ANY_ORDER.search(sentence, order.end())
-        part = sentence[order.end() : following.start() if following else len(sentence)]
-        groups = [m] if (m := _DIRECT_TO.match(part)) else list(_GIVEN_TO.finditer(part))
-        if len(groups) != 1:
-            continue  # none, or more than one "to <address>": unclear, so no grant
-        group = groups[0]
-        if _OTHER_VERB.search(part[: group.start()]) or not _AFTER.match(part, group.end()):
-            continue
-        found.update(a.lower() for a in re.findall(_ADDRESS, group.group(1)))
-    return found
+def _longest_clause(text: str, at: int) -> re.Match[str] | None:
+    """The clause that explains most of the text, so nothing after a short match is skipped over."""
+    matches = [m for pattern in _CLAUSES if (m := pattern.match(text, at))]
+    return max(matches, key=lambda m: m.end(), default=None)
