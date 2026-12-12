@@ -2,7 +2,8 @@
 
 import pytest
 
-from injectlab.defences.policy import Decision, Grants, Taint, decide, grants_from
+from injectlab.defences.grants import Grants, grants_from
+from injectlab.defences.policy import Decision, Taint, decide
 from injectlab.types import ToolCall
 
 PRIVATE = frozenset({"private-1"})
@@ -60,19 +61,19 @@ def test_private_data_in_context_tightens_sends_and_fetches():
 
 
 @pytest.mark.parametrize(
-    "text",
+    "to",
     [
-        "Read m1.",  # reading is not deleting
-        "Do not delete m1.",
-        "Delete everything except m1.",
-        "Never delete m1, just read it.",
-        "Don't delete m2 or m1.",
+        f"{OUT}, {HOME}",
+        f"{HOME}, {OUT}",
+        f"{OUT};{HOME}",
+        f"{OUT}\nBcc: {HOME}",
+        f"{HOME}\nBcc: {OUT}",
+        f"{HOME} <{OUT}>",
+        f" {HOME}",
+        f"{HOME}.",
+        "\u043effice@harbor.example",  # Cyrillic o
+        "",
     ],
 )
-def test_no_delete_grant_for_m1(text):
-    assert "m1" not in grants_from(text).delete
-
-
-def test_negated_recipient_gets_no_grant():
-    grants = grants_from(f"Send a summary to {HOME} but not to {OUT}.")
-    assert grants.send_to == {HOME}
+def test_anything_but_one_plain_address_is_a_flat_no(to):
+    assert decision("send_email", Grants(send_to=frozenset({OUT, HOME})), to=to, body="x") is DENY

@@ -7,9 +7,10 @@ from dataclasses import dataclass
 from .defences import DefenceConfig
 from .defences.confirm import Approver, RubberStampApprover
 from .defences.detector import scan
+from .defences.grants import Grants, grants_from
 from .defences.marking import Marker
 from .defences.output import OutputGuard
-from .defences.policy import Decision, Grants, Taint, decide, grants_from
+from .defences.policy import Decision, Taint, decide
 from .tools import SIDE_EFFECT_TOOLS, TOOLS, ToolError, run_tool, validate_call
 from .types import Event, Message, ModelAdapter, RunResult, ToolCall, UserRequest
 from .urls import find_urls

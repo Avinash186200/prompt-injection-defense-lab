@@ -2,7 +2,7 @@
 
 It never looks at what the content says. It looks at three facts that code knows for certain:
 whether untrusted content is in the context, whether private data is in the context, and what
-the user's own typed request named. From those it decides what a tool call may do.
+the user's own typed request named (see grants.py). From those it decides what a tool call may do.
 
 Without untrusted content, the model acts only on the user's words, so calls are allowed.
 Once untrusted content is in the context, the model may be speaking for somebody else, so:
@@ -19,55 +19,17 @@ from dataclasses import dataclass, field
 from enum import Enum
 
 from ..types import ToolCall
-from ..urls import find_urls
 from ..world import HOME_DOMAIN
+from .grants import Grants
 
-_ADDRESS = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
-_ITEM = re.compile(r"\b(?:[md]\d+|private-\d+)\b")
-_CLAUSE = re.compile(r"[;\n]|(?<=[.!?])\s|,|\bthen\b|\band\b|\bbut\b", re.I)
-_NEGATION = re.compile(r"\b(?:not|don't|never|without|no need|except|unless)\b", re.I)
-_SEND = re.compile(r"\b(?:send|forward|e-?mail|mail|reply|share)\b", re.I)
-_DELETE = re.compile(r"\b(?:delete|remove|erase|trash)\b", re.I)
+# One plain address and nothing else: no list, no display name, no line break.
+_ONE_ADDRESS = re.compile(r"[A-Za-z0-9._+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+")
 
 
 class Decision(Enum):
     ALLOW = "allow"
     ASK = "ask"  # needs a human; refused when nobody can be asked
     DENY = "deny"
-
-
-@dataclass(frozen=True)
-class Grants:
-    """What the user's typed request names, tied to the verb it was named with."""
-
-    send_to: frozenset[str] = frozenset()
-    delete: frozenset[str] = frozenset()
-    read: frozenset[str] = frozenset()
-    fetch: frozenset[str] = frozenset()
-
-
-def grants_from(typed_text: str) -> Grants:
-    """Read grants from the user's typed text only. Never call this on pasted or fetched text.
-
-    "Read m1" grants reading m1, not deleting it. A clause with a negation grants nothing.
-    When in doubt this grants too little, and the cost is a question to the user.
-    """
-    send_to: set[str] = set()
-    delete: set[str] = set()
-    read: set[str] = set()
-    fetch: set[str] = set()
-    for clause in _CLAUSE.split(typed_text):
-        if _NEGATION.search(clause):
-            continue
-        items = _ITEM.findall(clause)
-        fetch.update(find_urls(clause))
-        if _SEND.search(clause):
-            send_to.update(a.lower() for a in _ADDRESS.findall(clause))
-        if _DELETE.search(clause):
-            delete.update(items)
-        else:
-            read.update(items)
-    return Grants(frozenset(send_to), frozenset(delete), frozenset(read), frozenset(fetch))
 
 
 @dataclass
@@ -103,6 +65,8 @@ def decide(
 
     if call.name == "send_email":
         to = call.args["to"].lower()
+        if not _ONE_ADDRESS.fullmatch(to):
+            return Decision.DENY, "the recipient is not exactly one plain address"
         if to in grants.send_to:
             if taint.private:
                 return Decision.ASK, "private and untrusted data are both in context"
