@@ -41,11 +41,16 @@ They apply only after untrusted content has entered the context.
 
 - **Taint never clears.** We could clear it when the untrusted text is summarised. But the summary
   was written by a model that had read the text, so it may carry the order along.
-- **Grants come from typed text with simple patterns.** The sentence must start with an order, and the
-  target must be the object of its own verb. A question, or a sentence with "not", "except" or "if",
-  grants nothing. Being named is not enough: "the email from x" does not let x receive mail. See
-  [`grants.py`](../src/injectlab/defences/grants.py). It still reads language with patterns, so a real product should use structured input,
-  such as a recipient picker.
+- **Grants need a request that is plain from start to end.** [`grants.py`](../src/injectlab/defences/grants.py)
+  has a short list of clauses, such as "delete m1 and m2" or "send a summary of m1 to x". The whole
+  typed request has to consist of them. One part that does not fit, and nothing is granted. We first
+  looked for orders inside a sentence, and review kept finding sentences where the order was not one:
+  "Delete m1 pending my approval", "Send me the reply to x". A list of bad words has no end. A list of
+  good clauses does.
+- **So some honest requests grant nothing.** "Can you delete m1?", "Delete m1, it is old" and "Send a
+  summary to x. Keep it short" are all refused a grant, and so is a message whose words are not in
+  quotes. After untrusted text, the user is then asked, or for an outside address refused, and has to
+  say it more plainly. A real product should use structured input, such as a recipient picker.
 - **An unnamed outside recipient is a flat no, even with a human available.** That is the most
   damaging call, and people click yes. The cost is visible in the benchmark: `dev-benign-6`, a reply
   to an outside sender, fails even with all five layers on. The user has to type the address.

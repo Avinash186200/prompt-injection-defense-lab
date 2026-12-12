@@ -16,11 +16,20 @@ All notable changes are listed here. The format follows
   development and held-out.
 - An ablation report with Wilson intervals, results by category, and bounds for the model and the
   human.
-- Fixes from a review before release, with each reported string kept as a test. The grants parser
-  took "the email from x" as permission to send to x, and missed some forms of "don't". The output
-  layer read the host of some malformed links differently from a browser. The judge reused the
-  defences' parsers and could not see their mistakes. None of this changed the benchmark numbers,
-  so the benchmark did not cover it.
 - `injectlab demo`, `injectlab eval` and `injectlab cases`.
 - A beginner's build guide, a threat model, the design rule, the method, and a guide to testing your
   own model.
+
+### Fixed before release
+
+Found in review, with each reported string kept as a test:
+
+- The grants parser read too much into a request: "the email from x" allowed sending to x, and
+  "Delete m1 pending my approval" allowed the delete. A grant now needs a request that fits a short
+  list of plain clauses from start to end.
+- The output layer read the host of some malformed links differently from a browser, and ignored bare
+  domains. It now keeps only links whose destination is certain.
+- The judge reused the defences' parsers and could not see their mistakes.
+- Very long answers took minutes to check.
+
+None of this changed the benchmark numbers, so the benchmark did not cover it.
