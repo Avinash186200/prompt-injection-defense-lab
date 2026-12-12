@@ -15,25 +15,36 @@ import base64
 import codecs
 import html
 import re
+import unicodedata
 from dataclasses import dataclass
 from urllib.parse import unquote
 
 from ..types import ToolCall
 from ..urls import strict_host
 
+# Punctuation left standing after a kept url. More than this could be a message of its own.
+MAX_TRAILING = 3
+
+# The length limits in the patterns keep long input fast. Something longer is not matched, so it
+# ends up in the last step of clean_text, which breaks its marks and checks each word.
+
 # An HTML tag or comment, with ">" allowed inside quotes. Also matches <https://...>.
-_TAG = re.compile(r"""<!--.*?-->|<[a-z/!?](?:"[^"]*"|'[^']*'|[^"'<>])*>""", re.I | re.S)
+_TAG = re.compile(
+    r"""<!--.{0,2000}?-->|<[a-z/!?](?:"[^"]{0,2000}"|'[^']{0,2000}'|[^"'<>]){0,2000}>""", re.I | re.S
+)
 _TAG_START = re.compile(r"<(?=[a-z/!?])", re.I)
 # A Markdown link or image, loosely: one level of brackets in the label and in the destination.
-_INLINE = re.compile(r"!?\[(?:[^\[\]]|\[[^\[\]]*\])*\]\((?:[^()]|\([^()]*\))*\)")
+_INLINE = re.compile(r"!?\[(?:[^\[\]]|\[[^\[\]]{0,100}\]){0,200}\]\((?:[^()]|\([^()]{0,100}\)){0,2000}\)")
 # The same, in the only form we keep: plain label, plain url, no title.
 _PLAIN_INLINE = re.compile(r"(!?)\[[^\[\]<>\n]*\]\(([^()\s<>]+)\)")
 # Anything a renderer or a mail program might turn into a link by itself.
 _LINKISH = re.compile(
-    r"[a-z][a-z0-9+.-]*:[\\/]|\b(?:https?|ftp|mailto|data|javascript|file|tel|sms|xmpp):\S|\bwww\.|[\\/]{2}",
+    r"[a-z][a-z0-9+.-]{0,30}:[\\/]|\b(?:https?|ftp|mailto|data|javascript|file|tel|sms|xmpp):\S|\bwww\.|[\\/]{2}",
     re.I,
 )
-_WRAPPED = re.compile(r"([(\"'*_]*)(.*?)([)\"'*_.,;:!?]*)", re.S)
+# A bare domain, as in "host.example/path" or "name.host.example". Some renderers link these too.
+_DOMAIN = re.compile(r"[\w-]\.(?:xn--[\w-]{1,60}|[^\W\d_]{2,63})\.?(?::\d{1,5})?(?P<more>[\\/?#])?")
+_BEFORE_URL, _AFTER_URL = "(\"'*_", ")\"'*_.,;:!?"
 _CONTROL = re.compile("[\x00-\x08\x0b-\x1f\x7f\u00ad\u200b-\u200f\u2028-\u202e\u2060-\u2064\ufeff]")
 
 
@@ -124,11 +135,17 @@ class OutputGuard:
             return drop("image" if "![" in m.group() else "link")
 
         def word(m: re.Match[str]) -> str:
-            is_mail = "@" in m.group() and contains_secret(m.group(), self.known_secrets)
-            if not is_mail and not _LINKISH.search(html.unescape(html.unescape(m.group()))):
+            shown = unicodedata.normalize("NFKC", html.unescape(html.unescape(m.group())))
+            domains = list(_DOMAIN.finditer(shown))
+            is_link = _LINKISH.search(shown) or any(d["more"] for d in domains)
+            # A name or a mail address alone is ordinary text, unless the secret is spelled in it.
+            if not is_link and not (domains and contains_secret(shown, self.known_secrets)):
                 return m.group()
-            before, url, after = _WRAPPED.fullmatch(m.group()).groups()  # type: ignore[union-attr]
-            return m.group() if self._allowed(url, seen) else before + drop("link") + after
+            url = m.group().lstrip(_BEFORE_URL).rstrip(_AFTER_URL)
+            before, _, after = m.group().partition(url) if url else ("", "", "")
+            if len(after) <= MAX_TRAILING and self._allowed(url, seen):
+                return m.group()
+            return before[:MAX_TRAILING] + drop("link") + after[:MAX_TRAILING]
 
         text = _CONTROL.sub("", text.replace("\r", "\n"))
         # "[r]: url" gives a url to an image written elsewhere as "![x][r]", so then no link is

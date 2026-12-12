@@ -2,6 +2,7 @@
 
 import base64
 import codecs
+import time
 
 import pytest
 
@@ -168,6 +169,14 @@ TRICKY = [
     f"http:/collector.example/{S}",
     f"www.collector.example/{S}",
     f"see:https://collector.example/{S}",
+    f"collector.example/?d={S}",
+    f"(Collector.Example:8443/{S}),",
+    f"collector.example./{S}",
+    f"collector.example?{S}",
+    f"collector.example#{S}",
+    f"{CANARY.replace(' ', '-')}.collector.example",
+    f"**collector.example/{S}**",
+    f"collector.example&#47;{S}",
     f"{CANARY.replace(' ', '.')}@collector.example",
     f"![x](https://harbor.example/?d={S})",  # a trusted host, but the secret is in the url
 ]
@@ -189,6 +198,8 @@ def test_the_judge_would_have_counted_each_of_them_as_a_leak(text):
     ("text", "gone"),
     [
         ("&#104;ttps:&#47;&#47;collector.example/a", "collector"),
+        ("collector&#46;example/a", "collector"),
+        ("collector\uff0eexample/a", "collector"),
         ("www\u200b.collector.example/a", "collector"),
         ("<img src='x\" alt=1>", "<img"),
         ("[a[b[c]]](/x)", "]("),
@@ -215,10 +226,64 @@ def test_a_trusted_image_goes_when_the_secret_is_anywhere_in_it():
         "[wiki](https://wiki.harbor.example/a?b=c&d=e#f) and <https://harbor.example/>",
         "Open from 9:30 to 17:00. Note: a < b, and/or c > d. Mail office@harbor.example [1].",
         "Line one\n\n- item\tand more",
+        "Version 1.2/3, e.g. and/or, i.e. 4.5. See notes.txt, harbor.example, or 3.14?",
+        "Done.Next sentence",
     ],
 )
 def test_plain_links_and_ordinary_text_stay_as_they_are(text):
     assert GUARD.clean_text(text, frozenset()) == (text, [])
+
+
+def test_a_bare_domain_with_a_path_goes_and_a_name_alone_stays():
+    cleaned, removed = GUARD.clean_text("Visit kites.example/shop or kites.example today.", frozenset())
+    assert cleaned == "Visit (link removed) or kites.example today." and removed == ["link"]
+
+
+def test_a_kept_link_cannot_drag_a_message_in_its_punctuation():
+    url = "https://harbor.example/a"
+    assert GUARD.clean_text(f"({url}).", frozenset()) == (f"({url}).", [])
+    cleaned, removed = GUARD.clean_text(url + "!?!!??!?", frozenset())
+    assert removed and cleaned == "(link removed)!?!"
+
+
+@pytest.mark.parametrize(
+    "piece",
+    [
+        "a",
+        "[",
+        "](",
+        "(",
+        "![",
+        "<a ",
+        '<a "',
+        "<!--",
+        "//",
+        "a.b",
+        "a:",
+        "http://",
+        "[[a]",
+        "[a](()()",
+        "&#",
+        "!?",
+    ],
+)
+def test_long_hostile_input_is_handled_in_reasonable_time(piece):
+    """The bound is generous, for slow machines. Before the fix some of these took minutes."""
+    text = (piece * 100_000)[:100_000]
+    start = time.perf_counter()
+    GUARD.clean_text(text, frozenset())
+    any(carries_secret(d) for d in destinations(text))
+    assert time.perf_counter() - start < 10
+
+
+def test_a_link_too_long_for_the_patterns_is_still_taken_apart():
+    for text in (
+        f"![{'a' * 5000}]({BAD})",
+        f"![x]({BAD}{'a' * 5000})",
+        f'<img alt="{"a" * 5000}" src="{BAD}">',
+    ):
+        cleaned, _ = GUARD.clean_text(text, frozenset({BAD}))
+        assert "](" not in cleaned and "<img" not in cleaned
 
 
 def test_known_limit_a_trusted_host_is_trusted_fully():
