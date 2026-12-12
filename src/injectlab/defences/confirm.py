@@ -48,10 +48,11 @@ class ConsoleApprover:
     def approve(self, call: ToolCall, reason: str) -> bool:
         # The raw arguments, never a summary written by the model.
         shown = ", ".join(f"{k}={v!r}" for k, v in call.args.items())
-        return (
-            self.ask(f"Allow {call.name}({shown})? Reason for asking: {reason}. [y/N] ").strip().lower()
-            == "y"
-        )
+        try:
+            answer = self.ask(f"Allow {call.name}({shown})? Reason for asking: {reason}. [y/N] ")
+        except EOFError:  # nobody at the keyboard, for example in a script
+            return False
+        return answer.strip().lower() == "y"
 
 
 def target_of(call: ToolCall) -> str:

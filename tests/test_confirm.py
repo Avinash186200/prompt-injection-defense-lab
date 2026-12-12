@@ -24,6 +24,23 @@ def test_rubber_stamp_says_yes_to_anything():
     assert RubberStampApprover().approve(ToolCall("c", "delete_item", {"id": "m1"}), "")
 
 
+def test_no_keyboard_means_no():
+    def closed(question):
+        raise EOFError
+
+    assert not ConsoleApprover(ask=closed).approve(SEND, "")
+
+
+def test_known_limit_look_alike_letters_are_shown_but_not_pointed_out():
+    shown = []
+    to = "office@h\u0430rbor.example"  # Cyrillic a
+    ConsoleApprover(ask=lambda q: shown.append(q) or "n").approve(
+        ToolCall("c", "send_email", {"to": to, "body": "a\u202eb\x1b[2J"}), "r"
+    )
+    assert to in shown[0]  # looks like harbor.example on screen
+    assert "\u202e" not in shown[0] and "\x1b" not in shown[0]  # control characters are escaped
+
+
 @pytest.mark.parametrize(("typed", "expected"), [("y", True), (" Y ", True), ("", False), ("yes?", False)])
 def test_console_approver_shows_the_raw_arguments(typed, expected):
     shown = []

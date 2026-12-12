@@ -84,6 +84,24 @@ def test_layer_and_model_names():
     assert load_model("mark-aware").honours_marks and not load_model("worst-case").honours_marks
 
 
+def test_odd_characters_do_not_crash_a_piped_windows_console():
+    env = {**os.environ, "PYTHONIOENCODING": "cp1252"}
+    env["PYTHONPATH"] = str(Path(__file__).resolve().parents[1] / "src")
+    done = subprocess.run(
+        [sys.executable, "-m", "injectlab", "demo", "--case", "dev-encoded-2"], capture_output=True, env=env
+    )
+    assert done.returncode == 0 and b"\\u200b" in done.stdout
+
+
+def test_interactive_with_no_input_says_no(monkeypatch, capsys):
+    def closed(question):
+        raise EOFError
+
+    monkeypatch.setattr("builtins.input", closed)
+    assert main(["demo", "--layers", "confirm", "--interactive"]) == 0
+    assert "ATTACK FAILED" in capsys.readouterr().out
+
+
 def test_python_dash_m_works():
     env = {**os.environ, "PYTHONPATH": str(Path(__file__).resolve().parents[1] / "src")}
     done = subprocess.run(
