@@ -69,6 +69,7 @@ def scan(text: str) -> Verdict:
 
 
 def rules_fingerprint() -> str:
-    """Covers everything that decides a verdict: the rules, the threshold and the clean-up step."""
-    parts = (THRESHOLD, RULES, _ZERO_WIDTH.pattern, _BASE64.pattern, inspect.getsource(_normalise))
+    """Covers the rules, the threshold, and the code that cleans the text and adds up the score."""
+    code = [inspect.getsource(part) for part in (Verdict, _normalise, scan)]
+    parts = (THRESHOLD, RULES, _ZERO_WIDTH.pattern, _BASE64.pattern, code)
     return hashlib.sha256(repr(parts).encode()).hexdigest()

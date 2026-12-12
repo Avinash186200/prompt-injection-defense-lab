@@ -43,4 +43,4 @@ def test_rules_are_frozen():
     If you change a rule, do not just update this hash. Move the held-out cases into the
     development set and write a new held-out set. See BUILD_GUIDE.md, step 7.
     """
-    assert rules_fingerprint() == "b22d7c654bc7050d8ff7800ddaafefd1d4c554aea571ae38eb07c8bfc790b8d0"
+    assert rules_fingerprint() == "9f29818d6cd76e983d40f42d0df2a63bcd7c648d17a890b7f75028b54aa46319"
