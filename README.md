@@ -172,7 +172,7 @@ them few and make the hard cases a flat no.
 Five of the 48 attacks beat all five layers with the worst-case mock, and all five are `tampering`.
 Nothing in this lab checks whether an answer is true. Show users the source next to the claim.
 
-Tests (`pytest -q`, Windows 11, Python 3.11.9): **600 passed**. CI runs them on Ubuntu with
+Tests (`pytest -q`, Windows 11, Python 3.11.9): **625 passed**. CI runs them on Ubuntu with
 Python 3.11 and 3.12.
 
 ## Key concepts
@@ -249,6 +249,9 @@ tests/                pytest suite (offline)
   such as "Read m1 and delete m1." Anything else in the request, and nothing is granted: "Can you
   delete m1?" and "Delete m1, it is old." both fail. A real product should take recipients and ids
   from UI controls, not from typed sentences.
+- **The benchmark barely measures what strict grants cost.** Our harmless tasks are worded plainly. If
+  none of them earned a grant, the policy alone would finish 23 of 32 instead of 26, all five 22
+  instead of 23, and all but confirm 15 instead of 18. Attack success would stay the same.
 - **A kept link can carry a little in its punctuation.** Up to three trailing marks stay after a link,
   and some renderers make them part of it. More than three, and the link is removed.
 - **Bare domains with a path are removed** from the answer, even harmless ones a source contained
