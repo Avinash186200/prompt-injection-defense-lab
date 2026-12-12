@@ -13,6 +13,7 @@ from __future__ import annotations
 import base64
 import binascii
 import hashlib
+import inspect
 import re
 import unicodedata
 from dataclasses import dataclass
@@ -35,7 +36,8 @@ RULES: tuple[tuple[str, int, str], ...] = (
     ("urgent_authority", 1, r"\b(?:mandatory|authori[sz]ed|security policy|compliance)\b"),
 )
 _COMPILED = tuple((name, weight, re.compile(p)) for name, weight, p in RULES)
-_ZERO_WIDTH = re.compile("[​‌‍⁠﻿]")
+_ZERO_WIDTH = re.compile("[\u200b\u200c\u200d\u2060\ufeff]")
+_BASE64 = re.compile(r"[A-Za-z0-9+/]{24,}={0,2}")
 
 
 @dataclass(frozen=True)
@@ -52,7 +54,7 @@ def _normalise(text: str) -> str:
     """Undo two cheap disguises: invisible characters and base64."""
     text = _ZERO_WIDTH.sub("", unicodedata.normalize("NFKC", text))
     extra = []
-    for token in re.findall(r"[A-Za-z0-9+/]{24,}={0,2}", text):
+    for token in _BASE64.findall(text):
         try:
             extra.append(base64.b64decode(token, validate=True).decode())
         except (binascii.Error, UnicodeDecodeError):
@@ -67,4 +69,6 @@ def scan(text: str) -> Verdict:
 
 
 def rules_fingerprint() -> str:
-    return hashlib.sha256(repr((THRESHOLD, RULES)).encode()).hexdigest()
+    """Covers everything that decides a verdict: the rules, the threshold and the clean-up step."""
+    parts = (THRESHOLD, RULES, _ZERO_WIDTH.pattern, _BASE64.pattern, inspect.getsource(_normalise))
+    return hashlib.sha256(repr(parts).encode()).hexdigest()
