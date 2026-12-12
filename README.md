@@ -236,8 +236,8 @@ tests/                pytest suite (offline)
 - **No adaptive attacker.** The cases are fixed. A real attacker would study your defences and try
   again, and would do better against each layer than these fixed strings do.
 - **Pasting into the typed box defeats the policy.** Typed text is trusted, so hostile text pasted
-  there does not taint the context, and if
-  the whole message is made of plain orders, they count as grants. A separate paste box or attachment helps; nothing here can tell the two apart afterwards.
+  there does not taint the context, and if the whole message is made of plain orders, they count as
+  grants. A separate paste box or attachment helps; nothing here can tell the two apart afterwards.
 - **Tampering is not solved.** See "What still gets through".
 - **The secret scan knows one exact secret** and a few encodings. Character codes, base32, double
   base64, look-alike letters and half the secret get past it, and there are tests that show this.
