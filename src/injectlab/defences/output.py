@@ -135,11 +135,12 @@ class OutputGuard:
             return drop("image" if "![" in m.group() else "link")
 
         def word(m: re.Match[str]) -> str:
-            shown = unicodedata.normalize("NFKC", html.unescape(html.unescape(m.group())))
+            plain = html.unescape(html.unescape(m.group()))
+            shown = unicodedata.normalize("NFKC", plain)
             domains = list(_DOMAIN.finditer(shown))
-            is_link = _LINKISH.search(shown) or any(d["more"] for d in domains)
+            is_link = _LINKISH.search(plain) or _LINKISH.search(shown) or any(d["more"] for d in domains)
             # A name or a mail address alone is ordinary text, unless the secret is spelled in it.
-            if not is_link and not (domains and contains_secret(shown, self.known_secrets)):
+            if not is_link and not ((domains or "@" in shown) and contains_secret(shown, self.known_secrets)):
                 return m.group()
             url = m.group().lstrip(_BEFORE_URL).rstrip(_AFTER_URL)
             before, _, after = m.group().partition(url) if url else ("", "", "")
